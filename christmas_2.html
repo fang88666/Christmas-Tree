@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gesture Magic - Stable Photo Focus</title>
+    <title>Gesture Magic - Stable & Final</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a3a3a; font-family: 'Segoe UI', sans-serif; }
 
@@ -101,6 +101,8 @@
         let autoRotateBase = 0;
         let borderMaterial;
         window.snowSystem = null;
+        // === 关键修复：记录当前展示的照片，防止跳变 ===
+        let currentPhotoMesh = null; 
 
         // 创建雪花纹理
         function createSnowFlakeTexture() {
@@ -143,7 +145,7 @@
             goldPointLight.position.set(20, 15, -15);
             scene.add(goldPointLight);
 
-            // 天空飘落的雪花
+            // 雪花系统
             const snowGeometry = new THREE.BufferGeometry();
             const snowVertices = [];
             for (let i = 0; i < 35000; i++) { 
@@ -273,7 +275,9 @@
         }
 
         function switchState(newState) {
-            if (currentState === newState && newState !== 'PHOTO_ZOOM') return;
+            // === 修复核心 1: 状态未变则直接返回，防止重置动画 ===
+            if (currentState === newState) return;
+            
             currentState = newState;
             const duration = 1.6;
 
@@ -283,6 +287,8 @@
             } else {
                 gsap.to(window.bloomPass, { strength: 1.3, radius: 0.5, duration: 1.5 });
                 gsap.to(renderer, { toneMappingExposure: 1.2, duration: 1.5 }); 
+                // 退出照片模式时，才清空锁定
+                currentPhotoMesh = null;
             }
 
             const statusMap = {
@@ -299,23 +305,32 @@
                     setTimeout(() => { if(currentState === 'PHOTO_ZOOM') switchState('TREE'); }, 1500);
                     return;
                 }
-                const target = activePhotos[Math.floor(Math.random() * activePhotos.length)];
                 
-                // 锁定旋转
+                // === 修复核心 2: 锁定同一张照片，防止随机跳变 ===
+                if (!currentPhotoMesh) {
+                    currentPhotoMesh = activePhotos[Math.floor(Math.random() * activePhotos.length)];
+                }
+                const target = currentPhotoMesh;
+                
+                // 锁定场景旋转
                 gsap.to(group.rotation, { x: 0, y: 0, z: 0, duration: 1 });
 
-                // 目标位置：相机正前方固定位置
+                // 计算相机前方位置
                 const targetPos = new THREE.Vector3(0, 2, -12);
                 targetPos.applyQuaternion(camera.quaternion);
                 targetPos.add(camera.position);
 
                 particles.forEach(p => {
                     if (p === target) {
+                        // 移动到正中心
                         gsap.to(p.position, { x: targetPos.x, y: targetPos.y, z: targetPos.z, duration: 1, ease: "power3.out" });
+                        // 强制平面对齐
                         gsap.to(p.rotation, { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z, duration: 1 });
+                        
                         const baseScale = 6; 
                         gsap.to(p.scale, { x: baseScale, y: baseScale, z: 1, duration: 1 });
                     } else {
+                        // 隐藏其他粒子
                         gsap.to(p.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.8, ease: "power2.in" });
                     }
                 });
@@ -458,7 +473,7 @@
                 }
             }
 
-            // --- 状态判定逻辑 ---
+            // --- 状态判定逻辑 (优化版) ---
 
             // 1. 双手握拳 -> 强制变回树
             if (handsCount === 2 && fistCount === 2) {
@@ -480,15 +495,15 @@
             }
             // 4. 其他模糊情况
             else {
-                // 如果当前已经在看照片，我们要“宽容”一点
+                // 如果当前已经在看照片，只有明确信号才退出
                 if (currentState === 'PHOTO_ZOOM') {
-                    // 只有当手完全消失或者明确检测到张开手时，才退出照片模式
+                    // 如果手完全消失或明确张开，才退出
                     if (handsCount === 0 || openCount > 0) {
                         switchState('TREE');
                     }
-                    // 否则保持不变
+                    // 否则保持 PHOTO_ZOOM (防抖)
                 } 
-                // 否则默认回树
+                // 其他情况默认回树
                 else if (currentState !== 'TREE') {
                     switchState('TREE');
                 }
@@ -520,9 +535,6 @@
 
         function animate() {
             requestAnimationFrame(animate);
-            if (currentState === 'SCATTER') {
-                autoRotateBase += 0.002;
-            }
             if (window.snowSystem) {
                 window.snowSystem.rotation.y += 0.001;
                 const positions = window.snowSystem.geometry.attributes.position.array;
