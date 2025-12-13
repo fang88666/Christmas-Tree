@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gesture Magic - Stable & Final</title>
+    <title>Gesture Magic - Anti-Jitter Final</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a3a3a; font-family: 'Segoe UI', sans-serif; }
 
@@ -65,7 +65,7 @@
             <div id="status-text">初始化中...</div>
         </div>
         <div class="controls">
-            <label class="btn" id="upload-label" for="file-upload">上传照片 (金边回忆)</label>
+            <label class="btn" id="upload-label" for="file-upload">上传照片</label>
             <input id="file-upload" type="file" multiple accept="image/*">
         </div>
     </div>
@@ -101,8 +101,13 @@
         let autoRotateBase = 0;
         let borderMaterial;
         window.snowSystem = null;
-        // === 关键修复：记录当前展示的照片，防止跳变 ===
         let currentPhotoMesh = null; 
+
+        // === 关键修复：新增防抖时间戳 ===
+        // 记录上一次有效手势的时间
+        let lastValidInteractionTime = 0;
+        // 防抖阈值 (毫秒)：手势消失或模糊超过这个时间，才变回树
+        const DEBOUNCE_THRESHOLD = 600; 
 
         // 创建雪花纹理
         function createSnowFlakeTexture() {
@@ -275,7 +280,6 @@
         }
 
         function switchState(newState) {
-            // === 修复核心 1: 状态未变则直接返回，防止重置动画 ===
             if (currentState === newState) return;
             
             currentState = newState;
@@ -287,7 +291,6 @@
             } else {
                 gsap.to(window.bloomPass, { strength: 1.3, radius: 0.5, duration: 1.5 });
                 gsap.to(renderer, { toneMappingExposure: 1.2, duration: 1.5 }); 
-                // 退出照片模式时，才清空锁定
                 currentPhotoMesh = null;
             }
 
@@ -306,31 +309,24 @@
                     return;
                 }
                 
-                // === 修复核心 2: 锁定同一张照片，防止随机跳变 ===
                 if (!currentPhotoMesh) {
                     currentPhotoMesh = activePhotos[Math.floor(Math.random() * activePhotos.length)];
                 }
                 const target = currentPhotoMesh;
                 
-                // 锁定场景旋转
                 gsap.to(group.rotation, { x: 0, y: 0, z: 0, duration: 1 });
 
-                // 计算相机前方位置
                 const targetPos = new THREE.Vector3(0, 2, -12);
                 targetPos.applyQuaternion(camera.quaternion);
                 targetPos.add(camera.position);
 
                 particles.forEach(p => {
                     if (p === target) {
-                        // 移动到正中心
                         gsap.to(p.position, { x: targetPos.x, y: targetPos.y, z: targetPos.z, duration: 1, ease: "power3.out" });
-                        // 强制平面对齐
                         gsap.to(p.rotation, { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z, duration: 1 });
-                        
                         const baseScale = 6; 
                         gsap.to(p.scale, { x: baseScale, y: baseScale, z: 1, duration: 1 });
                     } else {
-                        // 隐藏其他粒子
                         gsap.to(p.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.8, ease: "power2.in" });
                     }
                 });
@@ -441,7 +437,7 @@
         const canvasElement = document.getElementsByClassName('output_canvas')[0];
         const canvasCtx = canvasElement.getContext('2d');
         
-        // --- 修复版：防抖动的手势逻辑 ---
+        // --- 核心修改：防抖手势逻辑 ---
         function onResults(results) {
             canvasCtx.save();
             canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
@@ -473,14 +469,16 @@
                 }
             }
 
-            // --- 状态判定逻辑 (优化版) ---
+            const now = Date.now();
 
-            // 1. 双手握拳 -> 强制变回树
+            // 1. 明确的重置信号：双手握拳 -> 更新时间并切换到树
             if (handsCount === 2 && fistCount === 2) {
+                lastValidInteractionTime = now;
                 if (currentState !== 'TREE') switchState('TREE');
             }
-            // 2. 单手握拳 -> 抓取照片
+            // 2. 明确的抓取信号：单手握拳 -> 更新时间并抓取照片
             else if (handsCount === 1 && fistCount === 1) {
+                lastValidInteractionTime = now;
                 if (currentState !== 'PHOTO_ZOOM') {
                     if (!window.gestureLock) {
                         switchState('PHOTO_ZOOM');
@@ -489,32 +487,27 @@
                     }
                 }
             }
-            // 3. 单手张开 -> 漫游
+            // 3. 明确的漫游信号：单手张开 -> 更新时间并漫游
             else if (handsCount === 1 && openCount === 1) {
+                lastValidInteractionTime = now;
                 if (currentState !== 'SCATTER') switchState('SCATTER');
             }
-            // 4. 其他模糊情况
+            // 4. 不明确/无手势/过渡期
             else {
-                // 如果当前已经在看照片，只有明确信号才退出
-                if (currentState === 'PHOTO_ZOOM') {
-                    // 如果手完全消失或明确张开，才退出
-                    if (handsCount === 0 || openCount > 0) {
+                // 如果距离上一次明确手势的时间超过了阈值，说明不是手抖，而是真的要变回树
+                if (now - lastValidInteractionTime > DEBOUNCE_THRESHOLD) {
+                    if (currentState !== 'TREE') {
                         switchState('TREE');
                     }
-                    // 否则保持 PHOTO_ZOOM (防抖)
-                } 
-                // 其他情况默认回树
-                else if (currentState !== 'TREE') {
-                    switchState('TREE');
                 }
+                // 否则：不做任何状态切换，保持上一个状态！(这就是防抖的核心)
             }
 
-            // 无手势时的自动旋转
+            // 无手势时的自动旋转 (仅在 TREE 状态生效)
             if (handsCount === 0 && currentState === 'TREE') {
                 group.rotation.y += 0.002;
             }
 
-            // 更新交互
             if (firstHandLandmarks) {
                 updateInteraction(firstHandLandmarks);
             }
