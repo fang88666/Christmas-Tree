@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gesture Magic - Anti-Jitter Final</title>
+    <title>Gesture Magic - Sticky Logic Final</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a3a3a; font-family: 'Segoe UI', sans-serif; }
 
@@ -65,7 +65,7 @@
             <div id="status-text">初始化中...</div>
         </div>
         <div class="controls">
-            <label class="btn" id="upload-label" for="file-upload">上传照片</label>
+            <label class="btn" id="upload-label" for="file-upload">上传照片 (金边回忆)</label>
             <input id="file-upload" type="file" multiple accept="image/*">
         </div>
     </div>
@@ -103,13 +103,10 @@
         window.snowSystem = null;
         let currentPhotoMesh = null; 
 
-        // === 关键修复：新增防抖时间戳 ===
-        // 记录上一次有效手势的时间
+        // 增加防抖时间到 800ms，容忍更多识别错误
         let lastValidInteractionTime = 0;
-        // 防抖阈值 (毫秒)：手势消失或模糊超过这个时间，才变回树
-        const DEBOUNCE_THRESHOLD = 600; 
+        const DEBOUNCE_THRESHOLD = 800; 
 
-        // 创建雪花纹理
         function createSnowFlakeTexture() {
             const canvas = document.createElement('canvas');
             canvas.width = 32; canvas.height = 32;
@@ -150,7 +147,6 @@
             goldPointLight.position.set(20, 15, -15);
             scene.add(goldPointLight);
 
-            // 雪花系统
             const snowGeometry = new THREE.BufferGeometry();
             const snowVertices = [];
             for (let i = 0; i < 35000; i++) { 
@@ -281,7 +277,6 @@
 
         function switchState(newState) {
             if (currentState === newState) return;
-            
             currentState = newState;
             const duration = 1.6;
 
@@ -437,7 +432,7 @@
         const canvasElement = document.getElementsByClassName('output_canvas')[0];
         const canvasCtx = canvasElement.getContext('2d');
         
-        // --- 核心修改：防抖手势逻辑 ---
+        // --- 核心修复：粘性手势逻辑 ---
         function onResults(results) {
             canvasCtx.save();
             canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
@@ -471,14 +466,14 @@
 
             const now = Date.now();
 
-            // 1. 明确的重置信号：双手握拳 -> 更新时间并切换到树
+            // 1. 明确的重置信号：双手握拳 -> 强制变回树
             if (handsCount === 2 && fistCount === 2) {
                 lastValidInteractionTime = now;
                 if (currentState !== 'TREE') switchState('TREE');
             }
-            // 2. 明确的抓取信号：单手握拳 -> 更新时间并抓取照片
+            // 2. 明确的抓取信号：单手握拳 -> 抓取照片
             else if (handsCount === 1 && fistCount === 1) {
-                lastValidInteractionTime = now;
+                lastValidInteractionTime = now; // 刷新有效时间
                 if (currentState !== 'PHOTO_ZOOM') {
                     if (!window.gestureLock) {
                         switchState('PHOTO_ZOOM');
@@ -487,23 +482,28 @@
                     }
                 }
             }
-            // 3. 明确的漫游信号：单手张开 -> 更新时间并漫游
+            // 3. 明确的漫游信号：单手张开 -> 漫游
             else if (handsCount === 1 && openCount === 1) {
                 lastValidInteractionTime = now;
                 if (currentState !== 'SCATTER') switchState('SCATTER');
             }
-            // 4. 不明确/无手势/过渡期
+            // 4. 不明确/无手势/过渡期 (防抖逻辑核心)
             else {
-                // 如果距离上一次明确手势的时间超过了阈值，说明不是手抖，而是真的要变回树
+                // 如果在 PHOTO_ZOOM 状态，我们非常“宽容”
+                // 只有当距离上一次明确的“单手握拳”过去很久了，才退出
+                // 这样可以忽略手势变形的瞬间
+                
+                // 如果当前是漫游状态，也同样防抖
+                
                 if (now - lastValidInteractionTime > DEBOUNCE_THRESHOLD) {
+                    // 超时了，说明真的没有手势了，切回 TREE
                     if (currentState !== 'TREE') {
                         switchState('TREE');
                     }
                 }
-                // 否则：不做任何状态切换，保持上一个状态！(这就是防抖的核心)
+                // 如果没超时，保持当前状态不动 (Stick to current state)
             }
 
-            // 无手势时的自动旋转 (仅在 TREE 状态生效)
             if (handsCount === 0 && currentState === 'TREE') {
                 group.rotation.y += 0.002;
             }
