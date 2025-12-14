@@ -79,9 +79,9 @@
         import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
         const CONFIG = {
-            particleCount: 900, 
+            particleCount: 1800, 
             treeHeight: 50,
-            treeRadiusBase: 20,
+            treeRadiusBase: 25,
             scatterRadius: 70,
             colors: {
                 matteGreen: 0x2E4B2B,
@@ -432,7 +432,7 @@
         const canvasElement = document.getElementsByClassName('output_canvas')[0];
         const canvasCtx = canvasElement.getContext('2d');
         
-        // --- 核心修复：粘性手势逻辑 ---
+        // --- 核心修复：粘性手势逻辑 (已优化灵敏度) ---
         function onResults(results) {
             canvasCtx.save();
             canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
@@ -451,15 +451,23 @@
 
             if (results.multiHandLandmarks) {
                 for (const landmarks of results.multiHandLandmarks) {
+                    // 判断手指是否伸直
                     const isFingerUp = (tip, pip) => {
                         const wrist = landmarks[0];
                         const t = landmarks[tip];
                         const p = landmarks[pip];
-                        return Math.hypot(t.x-wrist.x, t.y-wrist.y) > Math.hypot(p.x-wrist.x, p.y-wrist.y) + 0.04;
+                        // 灵敏度调整1：将 0.04 提高到 0.05
+                        // 这意味着手指必须伸得更直才算"张开"，否则更容易被算作"握拳"
+                        return Math.hypot(t.x-wrist.x, t.y-wrist.y) > Math.hypot(p.x-wrist.x, p.y-wrist.y) + 0.05;
                     };
+                    
+                    // 检查5根手指状态
                     const fingers = [isFingerUp(8,6), isFingerUp(12,10), isFingerUp(16,14), isFingerUp(20,18), isFingerUp(4,2)].filter(Boolean).length;
                     
-                    if (fingers <= 1) fistCount++; 
+                    // 灵敏度调整2：将 <= 1 放宽到 <= 2
+                    // 只要伸出的手指少于等于2根（例如大拇指没扣紧），就视为握拳
+                    if (fingers <= 2) fistCount++; 
+                    
                     if (fingers >= 4) openCount++; 
                 }
             }
@@ -473,7 +481,7 @@
             }
             // 2. 明确的抓取信号：单手握拳 -> 抓取照片
             else if (handsCount === 1 && fistCount === 1) {
-                lastValidInteractionTime = now; // 刷新有效时间
+                lastValidInteractionTime = now; 
                 if (currentState !== 'PHOTO_ZOOM') {
                     if (!window.gestureLock) {
                         switchState('PHOTO_ZOOM');
@@ -487,21 +495,13 @@
                 lastValidInteractionTime = now;
                 if (currentState !== 'SCATTER') switchState('SCATTER');
             }
-            // 4. 不明确/无手势/过渡期 (防抖逻辑核心)
+            // 4. 防抖逻辑
             else {
-                // 如果在 PHOTO_ZOOM 状态，我们非常“宽容”
-                // 只有当距离上一次明确的“单手握拳”过去很久了，才退出
-                // 这样可以忽略手势变形的瞬间
-                
-                // 如果当前是漫游状态，也同样防抖
-                
                 if (now - lastValidInteractionTime > DEBOUNCE_THRESHOLD) {
-                    // 超时了，说明真的没有手势了，切回 TREE
                     if (currentState !== 'TREE') {
                         switchState('TREE');
                     }
                 }
-                // 如果没超时，保持当前状态不动 (Stick to current state)
             }
 
             if (handsCount === 0 && currentState === 'TREE') {
@@ -514,7 +514,8 @@
         }
 
         const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-        hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+        // 灵敏度调整3：降低 minDetectionConfidence 到 0.5，让识别更灵敏
+        hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
         hands.onResults(onResults);
 
         async function startCamera() {
