@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Christmas Magic - Auto Rotate</title>
+    <title>Christmas Magic - No Camera Mobile</title>
     <style>
         /* 1. 纯黑背景 */
         body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; touch-action: none; }
@@ -25,7 +25,7 @@
             font-weight: 300; letter-spacing: 4px; text-transform: uppercase; margin: 0; font-size: 1.8rem; text-align: center;
         }
 
-        /* 2. 状态栏位置 */
+        /* 2. 状态栏右上角 */
         #status-text {
             position: absolute;
             top: 24px;
@@ -331,7 +331,7 @@
             }
 
             const statusMap = isMobile ? {
-                'TREE': '🎄 圣诞树 (三指漫游 | 点击展示照片)',
+                'TREE': '🎄 圣诞树 (三指漫游 | 点击照片)',
                 'SCATTER': '✨ 漫游中 (单指拖动 | 双指重置 | 点击展示照片)',
                 'PHOTO_ZOOM': '📷 照片 (点击切换 | 双指返回)'
             } : {
@@ -460,7 +460,6 @@
                     switchState('PHOTO_ZOOM'); 
                 }
             }
-            // 结束拖拽时标记设为 false，但这里其实不需要额外操作，主要靠 animate 里的检测
             if (e.touches.length === 0) isDragging = false;
         });
 
@@ -626,18 +625,16 @@
         hands.onResults(onResults);
 
         async function startCamera() {
+            if (isMobile) {
+                document.getElementById('status-text').innerText = "点击=照片 | 三指=漫游 | 双指=圣诞树";
+                return; 
+            }
             const cameraUtils = new Camera(videoElement, {
                 onFrame: async () => { await hands.send({image: videoElement}); },
-                width: isMobile ? 320 : 640, 
-                height: isMobile ? 240 : 480,
-                facingMode: 'user'
+                width: 640, height: 480
             });
             cameraUtils.start();
-            
-            const msg = isMobile 
-                ? "点击=照片 | 三指=漫游 | 双指=圣诞树" 
-                : "就绪! 单手握拳=看照片 | 单手张开=漫游 | 双手握拳=圣诞树";
-            document.getElementById('status-text').innerText = msg;
+            document.getElementById('status-text').innerText = "就绪! 单手握拳=看照片 | 单手张开=漫游 | 双手握拳=圣诞树";
         }
 
         function animate() {
@@ -652,7 +649,7 @@
                 window.snowSystem.geometry.attributes.position.needsUpdate = true;
             }
 
-            // --- 新增: 自动旋转逻辑 (仅当在树模式下且未拖动时) ---
+            // 新增：圣诞树自动旋转
             if (currentState === 'TREE' && !isDragging) {
                 group.rotation.y += 0.002;
             }
