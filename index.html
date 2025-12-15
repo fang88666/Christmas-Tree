@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Christmas Magic - High Quality</title>
+    <title>Christmas Magic - True Quality</title>
     <style>
+        /* 1. 纯黑背景 */
         body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; touch-action: none; }
 
         #ui-layer {
@@ -24,6 +25,7 @@
             font-weight: 300; letter-spacing: 4px; text-transform: uppercase; margin: 0; font-size: 1.8rem; text-align: center;
         }
 
+        /* 状态栏位置 */
         #status-text {
             position: absolute;
             top: 24px;
@@ -176,13 +178,16 @@
 
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
-            
-            // --- 修复点 1: 解锁手机端画质 ---
-            // 之前限制为 1.5，现在允许最高到 3.0，充分利用 Retina 屏幕
+            // 修改点 1: 彻底放开手机分辨率限制，支持 Retina 高清
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3.0)); 
             
+            // 修改点 2: 开启 SRGB 颜色空间，保证色彩准确不偏色
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+            
+            // 初始曝光设为 2.0 (为了树亮)，但在看照片时会动态调整
             renderer.toneMapping = THREE.ReinhardToneMapping;
             renderer.toneMappingExposure = 2.0; 
+            
             document.body.appendChild(renderer.domElement);
 
             const ambientLight = new THREE.AmbientLight(CONFIG.colors.warmLight, 1.2); 
@@ -245,7 +250,7 @@
 
         function createParticles() {
             const geometries = {
-                sphere: new THREE.SphereGeometry(0.7, 8, 8), 
+                sphere: new THREE.SphereGeometry(0.7, 16, 16), // 提高几何精度
                 box: new THREE.BoxGeometry(1.0, 1.0, 1.0),
                 photoPlaceholder: new THREE.PlaneGeometry(1.5, 1.0) 
             };
@@ -322,11 +327,20 @@
 
             const duration = 1.5;
 
+            // --- 修改点 3: 动态画质调整系统 ---
             if (window.bloomPass) {
                 if (newState === 'PHOTO_ZOOM') {
-                    gsap.to(window.bloomPass, { strength: 0.1, radius: 0.1, duration: 1 });
+                    // 进入看图模式：
+                    // 1. 关闭辉光 (strength -> 0)，防止照片糊掉
+                    // 2. 降低曝光 (exposure -> 1.0)，防止照片过曝发白，还原原图色彩
+                    gsap.to(window.bloomPass, { strength: 0, radius: 0, duration: 1 });
+                    gsap.to(renderer, { toneMappingExposure: 1.0, duration: 1 });
                 } else {
+                    // 回到树/漫游模式：
+                    // 1. 恢复辉光 (strength -> 1.5)，让树闪亮
+                    // 2. 提高曝光 (exposure -> 2.3)，增强氛围感
                     gsap.to(window.bloomPass, { strength: 1.5, radius: 0.5, duration: 1.5 });
+                    gsap.to(renderer, { toneMappingExposure: 2.3, duration: 1.5 });
                     currentPhotoMesh = null;
                 }
             }
@@ -484,10 +498,8 @@
             const btn = document.getElementById('upload-label');
             btn.innerText = "处理中...";
             let loaded = 0;
-            
-            // --- 修复点 2: 提升图片加载质量 ---
             const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-
+            
             Array.from(files).forEach(file => {
                 const img = new Image();
                 img.src = URL.createObjectURL(file);
@@ -496,11 +508,11 @@
                     loader.load(img.src, (texture) => {
                         loaded++;
                         texture.colorSpace = THREE.SRGBColorSpace;
-                        // 强制开启高质量纹理
+                        // 修改点 4: 强制开启最高质量纹理过滤
                         texture.anisotropy = maxAnisotropy;
-                        texture.minFilter = THREE.LinearMipmapLinearFilter; // 允许 Mipmap
+                        texture.minFilter = THREE.LinearMipmapLinearFilter;
                         texture.magFilter = THREE.LinearFilter;
-                        texture.generateMipmaps = true; // 允许生成 Mipmaps
+                        texture.generateMipmaps = true;
 
                         photoDataArray.push({ texture: texture, ratio: aspectRatio });
                         if (loaded === files.length) updatePhotoSlots();
@@ -532,6 +544,7 @@
                     const borderThickness = 0.15; 
 
                     photoMesh.geometry = new THREE.PlaneGeometry(photoWidth, baseHeight);
+                    // 使用 BasicMaterial 避免光照影响，确保原图亮度
                     photoMesh.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true });
                     
                     borderMesh.geometry = new THREE.PlaneGeometry(photoWidth + borderThickness, baseHeight + borderThickness);
