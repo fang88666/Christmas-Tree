@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Christmas Magic - No Camera Mobile</title>
+    <title>Christmas Magic - High Quality</title>
     <style>
-        /* 1. 纯黑背景 */
         body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; touch-action: none; }
 
         #ui-layer {
@@ -25,7 +24,6 @@
             font-weight: 300; letter-spacing: 4px; text-transform: uppercase; margin: 0; font-size: 1.8rem; text-align: center;
         }
 
-        /* 2. 状态栏右上角 */
         #status-text {
             position: absolute;
             top: 24px;
@@ -44,7 +42,7 @@
             margin-bottom: 20px; 
         }
 
-        /* 3. PC端按钮右下角 */
+        /* PC端按钮右下角 */
         @media (min-width: 769px) {
             .controls {
                 position: absolute;
@@ -178,7 +176,10 @@
 
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2)); 
+            
+            // --- 修复点 1: 解锁手机端画质 ---
+            // 之前限制为 1.5，现在允许最高到 3.0，充分利用 Retina 屏幕
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3.0)); 
             
             renderer.toneMapping = THREE.ReinhardToneMapping;
             renderer.toneMappingExposure = 2.0; 
@@ -484,6 +485,9 @@
             btn.innerText = "处理中...";
             let loaded = 0;
             
+            // --- 修复点 2: 提升图片加载质量 ---
+            const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
             Array.from(files).forEach(file => {
                 const img = new Image();
                 img.src = URL.createObjectURL(file);
@@ -492,8 +496,12 @@
                     loader.load(img.src, (texture) => {
                         loaded++;
                         texture.colorSpace = THREE.SRGBColorSpace;
-                        texture.minFilter = THREE.LinearFilter; 
-                        texture.generateMipmaps = false; 
+                        // 强制开启高质量纹理
+                        texture.anisotropy = maxAnisotropy;
+                        texture.minFilter = THREE.LinearMipmapLinearFilter; // 允许 Mipmap
+                        texture.magFilter = THREE.LinearFilter;
+                        texture.generateMipmaps = true; // 允许生成 Mipmaps
+
                         photoDataArray.push({ texture: texture, ratio: aspectRatio });
                         if (loaded === files.length) updatePhotoSlots();
                         URL.revokeObjectURL(img.src); 
@@ -649,7 +657,6 @@
                 window.snowSystem.geometry.attributes.position.needsUpdate = true;
             }
 
-            // 新增：圣诞树自动旋转
             if (currentState === 'TREE' && !isDragging) {
                 group.rotation.y += 0.002;
             }
