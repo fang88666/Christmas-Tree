@@ -28,3 +28,20 @@
 -----
 
 ### 愿这棵数字圣诞树，照亮您的每一个冬夜。 🎄
+
+---
+
+如果不想在电脑端展示自己的实时画面，可以将如下代码注释：
+```html
+.output_canvas {
+        position: absolute; top: 10px; left: 10px; width: 160px; height: 120px;
+        border: 1px solid rgba(212, 175, 55, 0.5); border-radius: 4px; opacity: 0.4; z-index: 5; transform: scaleX(-1); pointer-events: none;
+    } 
+```
+
+改为
+```html
+.output_canvas {
+        display: none; /* 隐藏摄像头调试画面 */
+    }
+```
