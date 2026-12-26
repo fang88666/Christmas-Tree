@@ -1,693 +1,195 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Christmas Magic - True Quality</title>
-    <style>
-        /* 1. 纯黑背景 */
-        body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; touch-action: none; }
-
-        #ui-layer {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 24px; box-sizing: border-box; z-index: 10;
-        }
-
-        #status-bar { 
-            width: 100%; 
-            display: flex; 
-            justify-content: center; 
-            pointer-events: none;
-        }
-
-        h1 {
-            color: #D4AF37; text-shadow: 0 0 15px rgba(212, 175, 55, 0.8), 0 0 30px rgba(164, 0, 0, 0.5);
-            font-weight: 300; letter-spacing: 4px; text-transform: uppercase; margin: 0; font-size: 1.8rem; text-align: center;
-        }
-
-        /* 状态栏位置 */
-        #status-text {
-            position: absolute;
-            top: 24px;
-            right: 24px;
-            color: rgba(255, 255, 255, 0.95); background: rgba(20, 60, 50, 0.5); border: 1px solid rgba(212, 175, 55, 0.5);
-            padding: 8px 16px; border-radius: 20px; font-size: 0.9rem; backdrop-filter: blur(5px); transition: all 0.3s; pointer-events: auto;
-            z-index: 20;
-            text-align: right;
-        }
-
-        .controls { 
-            pointer-events: auto; 
-            align-self: center; 
-            display: flex; 
-            gap: 10px; 
-            margin-bottom: 20px; 
-        }
-
-        /* PC端按钮右下角 */
-        @media (min-width: 769px) {
-            .controls {
-                position: absolute;
-                bottom: 40px;
-                right: 40px;
-                margin-bottom: 0;
-            }
-        }
-
-        input[type="file"] { display: none; }
-
-        .btn {
-            background: linear-gradient(135deg, #A40000 0%, #500000 100%); border: 1px solid #D4AF37; color: #D4AF37;
-            padding: 12px 24px; cursor: pointer; font-size: 0.9rem; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;
-            border-radius: 4px; box-shadow: 0 0 15px rgba(212, 175, 55, 0.2); transition: all 0.3s ease; text-align: center; min-width: 200px;
-        }
-        .btn:hover { background: linear-gradient(135deg, #C41E3A 0%, #700000 100%); box-shadow: 0 0 25px rgba(212, 175, 55, 0.6); transform: translateY(-2px); color: #fff; }
-
-        .input_video { display: none; }
-        .output_canvas {
-            position: absolute; top: 10px; left: 10px; width: 160px; height: 120px;
-            border: 1px solid rgba(212, 175, 55, 0.5); border-radius: 4px; opacity: 0.4; z-index: 5; transform: scaleX(-1); pointer-events: none;
-        }
-
-        @media (max-width: 768px) {
-            h1 { font-size: 1.4rem; letter-spacing: 2px; margin-top: 10px; }
-            #ui-layer { padding: 10px; }
-            
-            #status-text { 
-                font-size: 0.65rem; 
-                padding: 4px 10px; 
-                top: 60px; 
-                right: 15px; 
-                max-width: 60%; 
-                opacity: 0.8;
-            }
-            
-            .btn { min-width: 140px; padding: 10px 20px; font-size: 0.85rem; }
-            .output_canvas { width: 80px; height: 60px; top: 5px; left: 5px; opacity: 0.3; }
-        }
-    </style>
-    
-    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-            "gsap": "https://unpkg.com/gsap@3.12.5/index.js"
-        }
-    }
-    </script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-</head>
-<body>
-
-    <div id="ui-layer">
-        <div id="status-bar">
-            <h1>Christmas Magic</h1>
-        </div>
-        <div id="status-text">初始化中...</div>
-
-        <div class="controls">
-            <label class="btn" id="upload-label" for="file-upload">上传照片</label>
-            <input id="file-upload" type="file" multiple accept="image/*">
-        </div>
-    </div>
-    <video class="input_video" playsinline webkit-playsinline></video>
-    <canvas class="output_canvas"></canvas>
-
-    <script type="module">
-        import * as THREE from 'three';
-        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-        
-        const CONFIG = {
-            particleCount: 1800, 
-            treeHeight: 50,
-            treeRadiusBase: 25,
-            scatterRadius: 70,
-            snowCount: 60000, 
-            colors: {
-                matteGreen: 0x2E4B2B,
-                metallicGold: 0xD4AF37,
-                christmasRed: 0xA40000,
-                warmLight: 0xFFF8E0 
-            }
-        };
-
-        let scene, camera, renderer, composer;
-        let particles = [];
-        let photoDataArray = []; 
-        let group;
-        let currentState = 'TREE'; 
-        window.bloomPass = null;
-        window.gestureLock = false;
-        let borderMaterial;
-        window.snowSystem = null;
-        let currentPhotoMesh = null; 
-
-        let lastValidInteractionTime = 0;
-        const DEBOUNCE_THRESHOLD = 800; 
-
-        function createSnowFlakeTexture() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 32; canvas.height = 32;
-            const context = canvas.getContext('2d');
-            context.clearRect(0, 0, 32, 32);
-            context.font = '24px Arial';
-            context.fillStyle = 'white'; 
-            context.textAlign = 'center';
-            context.textBaseline = 'middle';
-            context.fillText('❄️', 16, 16);
-            return new THREE.CanvasTexture(canvas);
-        }
-
-        function initThree() {
-            scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x000000, 0.01); 
-
-            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.set(0, 10, isMobile ? 55 : 45); 
-            camera.lookAt(0, 0, 0);
-
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            // 修改点 1: 彻底放开手机分辨率限制，支持 Retina 高清
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3.0)); 
-            
-            // 修改点 2: 开启 SRGB 颜色空间，保证色彩准确不偏色
-            renderer.outputColorSpace = THREE.SRGBColorSpace;
-            
-            // 初始曝光设为 2.0 (为了树亮)，但在看照片时会动态调整
-            renderer.toneMapping = THREE.ReinhardToneMapping;
-            renderer.toneMappingExposure = 2.0; 
-            
-            document.body.appendChild(renderer.domElement);
-
-            const ambientLight = new THREE.AmbientLight(CONFIG.colors.warmLight, 1.2); 
-            scene.add(ambientLight);
-            
-            const mainLight = new THREE.DirectionalLight(CONFIG.colors.metallicGold, 3.5); 
-            mainLight.position.set(20, 40, 30);
-            scene.add(mainLight);
-            
-            const redPointLight = new THREE.PointLight(CONFIG.colors.christmasRed, 3.5, 100); 
-            redPointLight.position.set(-20, -10, 15);
-            scene.add(redPointLight);
-            
-            const goldPointLight = new THREE.PointLight(CONFIG.colors.metallicGold, 3.0, 100); 
-            goldPointLight.position.set(20, 15, -15);
-            scene.add(goldPointLight);
-
-            const snowGeometry = new THREE.BufferGeometry();
-            const snowVertices = [];
-            for (let i = 0; i < CONFIG.snowCount; i++) { 
-                const x = THREE.MathUtils.randFloatSpread(500);
-                const y = THREE.MathUtils.randFloatSpread(500);
-                const z = THREE.MathUtils.randFloatSpread(300) - 100; 
-                snowVertices.push(x, y, z);
-            }
-            snowGeometry.setAttribute('position', new THREE.Float32BufferAttribute(snowVertices, 3));
-            
-            const snowMaterial = new THREE.PointsMaterial({
-                map: createSnowFlakeTexture(), 
-                size: 2.0, 
-                transparent: true, 
-                opacity: 0.8,
-                blending: THREE.AdditiveBlending, 
-                depthWrite: false,
-                alphaTest: 0.5
-            });
-            window.snowSystem = new THREE.Points(snowGeometry, snowMaterial);
-            scene.add(window.snowSystem);
-
-            const renderScene = new RenderPass(scene, camera);
-            composer = new EffectComposer(renderer);
-            composer.addPass(renderScene);
-
-            window.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
-            window.bloomPass.threshold = 0.2; 
-            window.bloomPass.strength = 1.5;  
-            window.bloomPass.radius = 0.5;
-            composer.addPass(window.bloomPass);
-
-            group = new THREE.Group();
-            scene.add(group);
-
-            borderMaterial = new THREE.MeshStandardMaterial({ 
-                color: CONFIG.colors.metallicGold, roughness: 0.2, metalness: 1.0, emissive: 0x554400 
-            });
-
-            createParticles();
-            window.addEventListener('resize', onWindowResize);
-        }
-
-        function createParticles() {
-            const geometries = {
-                sphere: new THREE.SphereGeometry(0.7, 16, 16), // 提高几何精度
-                box: new THREE.BoxGeometry(1.0, 1.0, 1.0),
-                photoPlaceholder: new THREE.PlaneGeometry(1.5, 1.0) 
-            };
-
-            const materials = {
-                gold: new THREE.MeshStandardMaterial({ color: CONFIG.colors.metallicGold, roughness: 0.15, metalness: 1.0, emissive: 0x332200 }),
-                red: new THREE.MeshStandardMaterial({ color: CONFIG.colors.christmasRed, roughness: 0.3, metalness: 0.4 }),
-                green: new THREE.MeshStandardMaterial({ color: CONFIG.colors.matteGreen, roughness: 0.8, metalness: 0.1 }),
-                defaultPhoto: new THREE.MeshBasicMaterial({ color: CONFIG.colors.warmLight, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
-            };
-
-            for (let i = 0; i < CONFIG.particleCount; i++) {
-                let mesh;
-                const rand = Math.random();
-                let isPhotoSlot = false;
-
-                if (rand < 0.8) { 
-                    const decoType = Math.random();
-                    if (decoType < 0.4) mesh = new THREE.Mesh(geometries.sphere, Math.random()>0.5 ? materials.gold.clone() : materials.red.clone());
-                    else mesh = new THREE.Mesh(geometries.box, Math.random()>0.5 ? materials.red.clone() : materials.green.clone());
-                } else {
-                    mesh = new THREE.Group();
-                    const photoMesh = new THREE.Mesh(geometries.photoPlaceholder, materials.defaultPhoto.clone());
-                    photoMesh.name = "photoLayer";
-                    photoMesh.position.z = 0.02;
-                    const borderMesh = new THREE.Mesh(geometries.photoPlaceholder, borderMaterial);
-                    borderMesh.name = "borderLayer";
-                    borderMesh.visible = false;
-                    mesh.add(borderMesh);
-                    mesh.add(photoMesh);
-                    isPhotoSlot = true;
-                }
-
-                const t = i / CONFIG.particleCount;
-                const angle = t * Math.PI * 40; 
-                const height = CONFIG.treeHeight * t - (CONFIG.treeHeight / 2); 
-                const radius = (1 - t) * CONFIG.treeRadiusBase;
-                
-                const convergedPos = new THREE.Vector3(
-                    Math.cos(angle) * radius + (Math.random()-0.5)*3.0,
-                    height,
-                    Math.sin(angle) * radius + (Math.random()-0.5)*3.0
-                );
-                
-                const scatterSpread = CONFIG.scatterRadius * 3.0;
-                const scatterPos = {
-                    x: THREE.MathUtils.randFloatSpread(scatterSpread),
-                    y: THREE.MathUtils.randFloatSpread(scatterSpread),
-                    z: THREE.MathUtils.randFloatSpread(scatterSpread),
-                    rotX: Math.random() * Math.PI * 2,
-                    rotY: Math.random() * Math.PI * 2,
-                    scale: 0.8 + Math.random() * 1.2 
-                };
-
-                mesh.position.copy(convergedPos);
-                mesh.rotation.set(Math.random()*6, Math.random()*6, Math.random()*6);
-                
-                mesh.userData = {
-                    treePos: { x: convergedPos.x, y: convergedPos.y, z: convergedPos.z, rotX: mesh.rotation.x, rotY: mesh.rotation.y, scale: 1 },
-                    scatterPos,
-                    originalScale: scatterPos.scale, 
-                    isPhotoSlot: isPhotoSlot,
-                    isShowingPhoto: false
-                };
-                group.add(mesh);
-                particles.push(mesh);
-            }
-            group.position.y = -2; 
-        }
-
-        function switchState(newState) {
-            if (currentState === newState && newState !== 'PHOTO_ZOOM') return; 
-            if(currentState === 'PHOTO_ZOOM' && newState === 'PHOTO_ZOOM'){ } else { currentState = newState; }
-
-            const duration = 1.5;
-
-            // --- 修改点 3: 动态画质调整系统 ---
-            if (window.bloomPass) {
-                if (newState === 'PHOTO_ZOOM') {
-                    // 进入看图模式：
-                    // 1. 关闭辉光 (strength -> 0)，防止照片糊掉
-                    // 2. 降低曝光 (exposure -> 1.0)，防止照片过曝发白，还原原图色彩
-                    gsap.to(window.bloomPass, { strength: 0, radius: 0, duration: 1 });
-                    gsap.to(renderer, { toneMappingExposure: 1.0, duration: 1 });
-                } else {
-                    // 回到树/漫游模式：
-                    // 1. 恢复辉光 (strength -> 1.5)，让树闪亮
-                    // 2. 提高曝光 (exposure -> 2.3)，增强氛围感
-                    gsap.to(window.bloomPass, { strength: 1.5, radius: 0.5, duration: 1.5 });
-                    gsap.to(renderer, { toneMappingExposure: 2.3, duration: 1.5 });
-                    currentPhotoMesh = null;
-                }
-            }
-
-            const statusMap = isMobile ? {
-                'TREE': '🎄 圣诞树 (三指漫游 | 点击照片)',
-                'SCATTER': '✨ 漫游中 (单指拖动 | 双指重置 | 点击展示照片)',
-                'PHOTO_ZOOM': '📷 照片 (点击切换 | 双指返回)'
-            } : {
-                'TREE': '状态: 圣诞树 (双手握拳 / 无手势)',
-                'SCATTER': '状态: 漫游 (单手张开 - 挥手旋转)',
-                'PHOTO_ZOOM': '状态: 回忆时刻 (单手握拳抓取)'
-            };
-            document.getElementById('status-text').innerText = statusMap[newState] || '';
-
-            if (newState === 'PHOTO_ZOOM') {
-                const activePhotos = particles.filter(p => p.userData.isShowingPhoto);
-                if (activePhotos.length === 0) {
-                    document.getElementById('status-text').innerText = "请先上传照片才能抓取!";
-                    setTimeout(() => { if(currentState === 'PHOTO_ZOOM') switchState('TREE'); }, 1500);
-                    return;
-                }
-                
-                let target;
-                if (activePhotos.length > 1 && currentPhotoMesh) {
-                    do { target = activePhotos[Math.floor(Math.random() * activePhotos.length)]; } while (target === currentPhotoMesh);
-                } else {
-                     target = activePhotos[Math.floor(Math.random() * activePhotos.length)];
-                }
-                currentPhotoMesh = target;
-
-                gsap.to(group.rotation, { x: 0, y: 0, z: 0, duration: 1 });
-
-                let baseScale = isMobile ? 4.5 : 6; 
-                const zOffset = isMobile ? -16 : -12;
-
-                if (isMobile && target.userData.currentRatio > 1.0) {
-                    baseScale = 3.0; 
-                }
-
-                const targetPos = new THREE.Vector3(0, 2, zOffset);
-                targetPos.applyQuaternion(camera.quaternion);
-                targetPos.add(camera.position);
-
-                particles.forEach(p => {
-                    if (p === target) {
-                        gsap.to(p.position, { x: targetPos.x, y: targetPos.y, z: targetPos.z, duration: 1, ease: "power3.out" });
-                        gsap.to(p.rotation, { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z, duration: 1 });
-                        gsap.to(p.scale, { x: baseScale, y: baseScale, z: 1, duration: 1 });
-                    } else {
-                        gsap.to(p.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.8, ease: "power2.in" });
-                    }
-                });
-
-            } else if (newState === 'TREE') {
-                particles.forEach(p => {
-                    const s = p.userData.isShowingPhoto ? 1.2 : p.userData.treePos.scale;
-                    gsap.to(p.position, { x: p.userData.treePos.x, y: p.userData.treePos.y, z: p.userData.treePos.z, duration: duration, ease: "power2.inOut" });
-                    gsap.to(p.rotation, { x: p.userData.treePos.rotX, y: p.userData.treePos.rotY, z: p.userData.treePos.z, duration: duration });
-                    gsap.to(p.scale, { x: s, y: s, z: s, duration: duration });
-                });
-                gsap.to(group.rotation, { x: 0, y: 0, duration: duration });
-
-            } else if (newState === 'SCATTER') {
-                particles.forEach(p => {
-                    gsap.to(p.position, { x: p.userData.scatterPos.x, y: p.userData.scatterPos.y, z: p.userData.scatterPos.z, duration: duration, ease: "power2.out" });
-                    gsap.to(p.rotation, { x: p.userData.scatterPos.rotX, y: p.userData.scatterPos.rotY, duration: duration });
-                    gsap.to(p.scale, { x: p.userData.originalScale, y: p.userData.originalScale, z: p.userData.originalScale, duration: duration });
-                });
-            }
-        }
-
-        let touchStartX = 0;
-        let touchStartY = 0;
-        let isDragging = false;
-        let isMultiFingerGesture = false; 
-
-        document.addEventListener('touchstart', (e) => {
-            if (e.touches.length > 1) {
-                isMultiFingerGesture = true;
-            } else {
-                isMultiFingerGesture = false;
-            }
-
-            if (e.touches.length === 3) {
-                switchState('SCATTER'); 
-                touchStartX = e.touches[0].clientX;
-                touchStartY = e.touches[0].clientY;
-            }
-            else if (e.touches.length === 2) {
-                switchState('TREE'); 
-            }
-            else if (e.touches.length === 1) {
-                touchStartX = e.touches[0].clientX;
-                touchStartY = e.touches[0].clientY;
-                isDragging = false;
-            }
-        }, { passive: false });
-
-        document.addEventListener('touchmove', (e) => {
-            if (e.touches.length !== 1 && e.touches.length !== 3) return;
-            
-            e.preventDefault(); 
-            const x = e.touches[0].clientX;
-            const y = e.touches[0].clientY;
-
-            const deltaX = x - touchStartX;
-            const deltaY = y - touchStartY; 
-            
-            if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) {
-                isDragging = true;
-            }
-
-            const sensitivity = (e.touches.length === 3) ? 0.012 : 0.004;
-
-            if (currentState === 'TREE' || currentState === 'SCATTER') {
-                group.rotation.y += deltaX * sensitivity;
-                group.rotation.x += deltaY * sensitivity;
-            }
-            
-            touchStartX = x;
-            touchStartY = y;
-        }, { passive: false });
-
-        document.addEventListener('touchend', (e) => {
-            if (!isDragging && e.touches.length === 0 && !isMultiFingerGesture) {
-                if (currentState === 'TREE') {
-                    switchState('PHOTO_ZOOM');
-                } else if (currentState === 'PHOTO_ZOOM') {
-                    switchState('PHOTO_ZOOM'); 
-                } else if (currentState === 'SCATTER') {
-                    switchState('PHOTO_ZOOM'); 
-                }
-            }
-            if (e.touches.length === 0) isDragging = false;
-        });
-
-        function updateInteraction(handLandmarks) {
-            if (currentState === 'SCATTER') {
-                const x = handLandmarks[9].x;
-                const y = handLandmarks[9].y;
-                const targetY = (x - 0.5) * Math.PI * 2.5; 
-                const targetX = (y - 0.5) * Math.PI * 1.5; 
-                group.rotation.y += (targetY - group.rotation.y) * 0.08;
-                group.rotation.x += (targetX - group.rotation.x) * 0.08;
-            } else if (currentState === 'TREE') {
-                group.rotation.y += 0.003;
-            }
-        }
-
-        document.getElementById('file-upload').addEventListener('change', function(e) {
-            const files = e.target.files;
-            if (!files.length) return;
-            const loader = new THREE.TextureLoader();
-            const btn = document.getElementById('upload-label');
-            btn.innerText = "处理中...";
-            let loaded = 0;
-            const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-            
-            Array.from(files).forEach(file => {
-                const img = new Image();
-                img.src = URL.createObjectURL(file);
-                img.onload = () => {
-                    const aspectRatio = img.width / img.height;
-                    loader.load(img.src, (texture) => {
-                        loaded++;
-                        texture.colorSpace = THREE.SRGBColorSpace;
-                        // 修改点 4: 强制开启最高质量纹理过滤
-                        texture.anisotropy = maxAnisotropy;
-                        texture.minFilter = THREE.LinearMipmapLinearFilter;
-                        texture.magFilter = THREE.LinearFilter;
-                        texture.generateMipmaps = true;
-
-                        photoDataArray.push({ texture: texture, ratio: aspectRatio });
-                        if (loaded === files.length) updatePhotoSlots();
-                        URL.revokeObjectURL(img.src); 
-                    });
-                };
-            });
-        });
-
-        function updatePhotoSlots() {
-            if (photoDataArray.length === 0) return;
-            const slots = particles.filter(p => p.userData.isPhotoSlot);
-            
-            slots.forEach((pGroup, i) => {
-                const photoData = photoDataArray[i % photoDataArray.length];
-                const tex = photoData.texture;
-                const ratio = photoData.ratio;
-
-                const photoMesh = pGroup.getObjectByName("photoLayer");
-                const borderMesh = pGroup.getObjectByName("borderLayer");
-
-                if (!pGroup.userData.isShowingPhoto || pGroup.userData.currentRatio !== ratio) {
-                    if (photoMesh.geometry) photoMesh.geometry.dispose();
-                    if (photoMesh.material) photoMesh.material.dispose();
-                    if (borderMesh.geometry) borderMesh.geometry.dispose();
-
-                    const baseHeight = 2.0;
-                    const photoWidth = baseHeight * ratio;
-                    const borderThickness = 0.15; 
-
-                    photoMesh.geometry = new THREE.PlaneGeometry(photoWidth, baseHeight);
-                    // 使用 BasicMaterial 避免光照影响，确保原图亮度
-                    photoMesh.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true });
-                    
-                    borderMesh.geometry = new THREE.PlaneGeometry(photoWidth + borderThickness, baseHeight + borderThickness);
-                    borderMesh.visible = true;
-
-                    pGroup.userData.isShowingPhoto = true;
-                    pGroup.userData.currentRatio = ratio; 
-                    pGroup.userData.treePos.rotX = (Math.random()-0.5) * 0.5;
-                } else {
-                    photoMesh.material.map = tex;
-                    photoMesh.material.needsUpdate = true;
-                }
-            });
-            const btn = document.getElementById('upload-label');
-            btn.innerText = `已加载 ${photoDataArray.length} 张照片`;
-            if (currentState === 'TREE') {
-                gsap.from(slots.map(s => s.scale), { x:0.01, y:0.01, z:0.01, duration: 0.6, stagger: 0.03, ease: "back.out(1.5)" });
-            }
-        }
-
-        const videoElement = document.getElementsByClassName('input_video')[0];
-        const canvasElement = document.getElementsByClassName('output_canvas')[0];
-        const canvasCtx = canvasElement.getContext('2d');
-        
-        function onResults(results) {
-            canvasCtx.save();
-            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
-            if (results.multiHandLandmarks) {
-                for (const landmarks of results.multiHandLandmarks) {
-                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#D4AF37', lineWidth: 2});
-                }
-            }
-            canvasCtx.restore();
-
-            if (isMobile) return; 
-
-            const handsCount = results.multiHandLandmarks ? results.multiHandLandmarks.length : 0;
-            let fistCount = 0;
-            let openCount = 0;
-            let firstHandLandmarks = results.multiHandLandmarks ? results.multiHandLandmarks[0] : null;
-
-            if (results.multiHandLandmarks) {
-                for (const landmarks of results.multiHandLandmarks) {
-                    const isFingerUp = (tip, pip) => {
-                        const wrist = landmarks[0];
-                        const t = landmarks[tip];
-                        const p = landmarks[pip];
-                        return Math.hypot(t.x-wrist.x, t.y-wrist.y) > Math.hypot(p.x-wrist.x, p.y-wrist.y) + 0.05;
-                    };
-                    const fingers = [isFingerUp(8,6), isFingerUp(12,10), isFingerUp(16,14), isFingerUp(20,18), isFingerUp(4,2)].filter(Boolean).length;
-                    if (fingers <= 2) fistCount++; 
-                    if (fingers >= 4) openCount++; 
-                }
-            }
-
-            const now = Date.now();
-            
-            if (handsCount === 2 && fistCount === 2) {
-                lastValidInteractionTime = now;
-                if (currentState !== 'TREE') switchState('TREE');
-            }
-            else if (handsCount === 1 && fistCount === 1) {
-                lastValidInteractionTime = now; 
-                if (currentState !== 'PHOTO_ZOOM' && !window.gestureLock) {
-                    switchState('PHOTO_ZOOM');
-                    window.gestureLock = true;
-                    setTimeout(() => window.gestureLock = false, 1500);
-                }
-            }
-            else if (handsCount === 1 && openCount === 1) {
-                lastValidInteractionTime = now;
-                if (currentState !== 'SCATTER') switchState('SCATTER');
-            }
-            else {
-                if (now - lastValidInteractionTime > DEBOUNCE_THRESHOLD) {
-                    if (currentState !== 'TREE' && !isDragging) {
-                        switchState('TREE');
-                    }
-                }
-            }
-
-            if (handsCount === 0 && currentState === 'TREE' && !isDragging) {
-                group.rotation.y += 0.002;
-            }
-
-            if (firstHandLandmarks) {
-                updateInteraction(firstHandLandmarks);
-            }
-        }
-
-        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-        hands.setOptions({ 
-            maxNumHands: 2, 
-            modelComplexity: isMobile ? 0 : 1, 
-            minDetectionConfidence: 0.5, 
-            minTrackingConfidence: 0.5 
-        });
-        hands.onResults(onResults);
-
-        async function startCamera() {
-            if (isMobile) {
-                document.getElementById('status-text').innerText = "点击=照片 | 三指=漫游 | 双指=圣诞树";
-                return; 
-            }
-            const cameraUtils = new Camera(videoElement, {
-                onFrame: async () => { await hands.send({image: videoElement}); },
-                width: 640, height: 480
-            });
-            cameraUtils.start();
-            document.getElementById('status-text').innerText = "就绪! 单手握拳=看照片 | 单手张开=漫游 | 双手握拳=圣诞树";
-        }
-
-        function animate() {
-            requestAnimationFrame(animate);
-            if (window.snowSystem) {
-                window.snowSystem.rotation.y += 0.001;
-                const positions = window.snowSystem.geometry.attributes.position.array;
-                for(let i = 1; i < positions.length; i+=3) {
-                    positions[i] -= 0.3; 
-                    if (positions[i] < -200) positions[i] = 200; 
-                }
-                window.snowSystem.geometry.attributes.position.needsUpdate = true;
-            }
-
-            if (currentState === 'TREE' && !isDragging) {
-                group.rotation.y += 0.002;
-            }
-
-            composer.render();
-        }
-
-        function onWindowResize() {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            composer.setSize(window.innerWidth, window.innerHeight);
-            if(window.bloomPass) window.bloomPass.setSize(new THREE.Vector2(window.innerWidth, window.innerHeight));
-        }
-
-        initThree();
-        animate();
-        startCamera();
-    </script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070e20" />
+    <title>Winterglow · 星光圣诞树</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffd28b' d='M16 0L19 12L32 16L19 19L16 32L13 19L0 16L13 12Z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="assets/winterglow.js"></script>
+  </head>
+  <body>
+    <main id="stage" aria-label="可交互的三维圣诞场景">
+      <canvas id="view" aria-label="拖动旋转，滚轮或双指缩放，轻点查看照片"></canvas>
+      <div id="loading" role="status">正在点亮星光…</div>
+      <div class="ui">
+        <header>
+          <div class="brand">
+            <svg viewBox="0 0 44 44" aria-hidden="true">
+              <defs>
+                <g
+                  id="arm"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.45"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M22 2v14m-5-9 5 5 5-5m-8-3 3 3 3-3m-8 9 5 3 5-3" />
+                </g>
+              </defs>
+              <use href="#arm" />
+              <use href="#arm" transform="rotate(60 22 22)" />
+              <use href="#arm" transform="rotate(120 22 22)" />
+              <use href="#arm" transform="rotate(180 22 22)" />
+              <use href="#arm" transform="rotate(240 22 22)" />
+              <use href="#arm" transform="rotate(300 22 22)" />
+              <path d="m22 16 5 3v6l-5 3-5-3v-6Z" fill="none" stroke="currentColor" />
+              <path d="m22 18 1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="currentColor" /></svg
+            >Winterglow
+          </div>
+          <div class="tools">
+            <button
+              id="gesture"
+              class="glass"
+              aria-pressed="false"
+              aria-label="手势控制"
+              title="开启摄像头手势控制"
+            >
+              <i data-icon="hand"></i><span>手势控制</span><b></b>
+            </button>
+            <button id="help" class="glass" title="操作指南（?）" aria-label="操作指南">
+              <i data-icon="circle-help"></i>
+            </button>
+            <button id="hide" class="glass" title="隐藏界面（H）" aria-label="隐藏界面">
+              <i data-icon="eye-off"></i>
+            </button>
+            <button id="expand" class="glass" title="全屏（F）" aria-label="全屏">
+              <i data-icon="maximize"></i>
+            </button>
+          </div>
+        </header>
+        <section id="message" aria-label="节日祝福">
+          <h1><span>Merry</span> <span>Christmas</span></h1>
+          <div class="flourish" aria-hidden="true"><u></u><em>✦</em><u></u></div>
+          <button id="edit" title="编辑祝福语">
+            <span id="greeting">愿你岁岁平安，年年欢喜</span><i data-icon="pencil"></i>
+          </button>
+        </section>
+        <footer>
+          <div class="themes" role="group" aria-label="配色主题">
+            <button
+              data-theme="0"
+              style="--a: #ffdb8e; --b: #c4263b"
+              aria-label="经典红金"
+              title="经典红金"
+              aria-pressed="true"
+            ></button>
+            <button
+              data-theme="1"
+              style="--a: #d9fbff; --b: #4379ed"
+              aria-label="冰雪蓝白"
+              title="冰雪蓝白"
+              aria-pressed="false"
+            ></button>
+            <button
+              data-theme="2"
+              style="--a: #ffc5d6; --b: #a46bea"
+              aria-label="梦幻粉紫"
+              title="梦幻粉紫"
+              aria-pressed="false"
+            ></button>
+            <span id="theme-label">经典红金</span>
+          </div>
+          <nav class="glass" aria-label="场景与相册">
+            <button data-mode="tree" aria-pressed="true" title="圣诞树（1）">
+              <i data-icon="tree-pine"></i>圣诞树
+            </button>
+            <button data-mode="scatter" aria-pressed="false" title="星尘漫游（2）">
+              <i data-icon="orbit"></i>星尘
+            </button>
+            <button data-mode="heart" aria-pressed="false" title="星光爱心（4）">
+              <i data-icon="heart"></i>爱心
+            </button>
+            <button id="fire" title="绽放烟花（空格）"><i data-icon="fireworks"></i>烟花</button>
+            <div class="divider"></div>
+            <button id="album" title="导入或查看照片（3）"><i data-icon="image-plus"></i>相册</button>
+          </nav>
+          <div class="tools bottom-tools">
+            <button
+              id="rotate"
+              class="glass"
+              aria-pressed="true"
+              aria-label="暂停自转"
+              title="暂停自转（R）"
+            >
+              <i data-icon="rotate-3d"></i>
+            </button>
+            <button id="save" class="glass" aria-label="保存画面" title="保存画面（S）">
+              <i data-icon="camera"></i>
+            </button>
+          </div>
+        </footer>
+        <div id="cam" hidden><video playsinline muted></video><span id="signal">寻找手势</span></div>
+      </div>
+      <button id="reveal" class="glass" aria-label="显示界面" title="显示界面（H）" hidden>
+        <i data-icon="eye"></i>
+      </button>
+      <div id="toast" role="status"></div>
+    </main>
+    <dialog id="guide">
+      <button class="close" aria-label="关闭"><i data-icon="x"></i></button>
+      <h2>操作指南</h2>
+      <h3>鼠标与触屏</h3>
+      <p>
+        拖动旋转，滚轮或双指捏合缩放。轻点查看照片，双击或双指轻点恢复圣诞树，右键或三指轻触进入星尘。
+      </p>
+      <h3>键盘快捷键</h3>
+      <div class="keys">
+        <span>1 圣诞树　2 星尘　3 相册　4 爱心</span><span>方向键旋转　＋ / − 缩放　空格放烟花</span
+        ><span>R 自转　S 保存　H 隐藏界面　F 全屏</span>
+      </div>
+      <h3>摄像头手势</h3>
+      <p>
+        开启后，单手张开漫游，移动手掌旋转，握拳查看照片。双手握拳还原，双手比心变换爱心，拇指和食指捏合后拉开放大。
+      </p>
+      <p class="note">手势模型需联网加载。摄像头画面仅在本机处理。按 Esc 可退出弹窗或还原场景。</p>
+    </dialog>
+    <dialog id="wish">
+      <button class="close" aria-label="关闭"><i data-icon="x"></i></button>
+      <h2>写下祝福</h2>
+      <form id="wish-form">
+        <label for="text">送给你想念的人</label>
+        <input
+          id="text"
+          autocomplete="off"
+          maxlength="24"
+          required
+          placeholder="愿你岁岁平安，年年欢喜"
+        />
+        <button class="primary">保存祝福</button>
+      </form>
+    </dialog>
+    <dialog id="gallery">
+      <button class="close" aria-label="关闭"><i data-icon="x"></i></button>
+      <h2>星光相册</h2>
+      <div id="empty">
+        <i data-icon="images"></i><strong>把回忆挂上圣诞树</strong>
+        <p>选择照片，或将图片拖入页面</p>
+      </div>
+      <div id="viewer" hidden>
+        <button id="prev" aria-label="上一张"><i data-icon="chevron-left"></i></button>
+        <figure>
+          <canvas id="photo" role="img" aria-label="相册照片"></canvas>
+          <figcaption id="count"></figcaption>
+        </figure>
+        <button id="next" aria-label="下一张"><i data-icon="chevron-right"></i></button>
+      </div>
+      <input type="range" id="jump" min="1" max="1" value="1" aria-label="跳到第几张照片" hidden />
+      <div id="importing" hidden>
+        <progress id="import-progress" aria-label="照片导入进度"></progress>
+        <button id="stop-import">停止导入</button>
+      </div>
+      <div id="album-actions">
+        <button id="choose" class="primary"><i data-icon="image-plus"></i>添加照片</button>
+        <button id="remove" hidden><i data-icon="trash-2"></i>移除</button>
+      </div>
+      <input type="file" multiple accept="image/*" id="files" hidden />
+      <p id="album-note" class="note" role="status"></p>
+    </dialog>
+  </body>
 </html>

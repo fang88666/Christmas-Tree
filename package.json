@@ -1,0 +1,20 @@
+{
+  "name": "winterglow",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild js/main.js --bundle --minify --loader:.svg=text --legal-comments=inline --outfile=assets/winterglow.js --target=es2020",
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "@fontsource/cinzel": "6.0.0",
+    "@fontsource/great-vibes": "6.0.0",
+    "esbuild": "0.28.2",
+    "lucide-static": "1.96.0"
+  }
+}
